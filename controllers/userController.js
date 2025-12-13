@@ -1,6 +1,7 @@
 import jwt from "jsonwebtoken";
 import {pool} from "../config/db.js";
 import { createUser, getAllUser, getUserById } from "../models/userModel.js";
+import bcrypt from "bcrypt";
 
 export const getUser = async (req, res)=>{
     try{
@@ -33,7 +34,15 @@ export const registerUser = async (req, res)=>{
         if(rows.length > 0){
             return res.status(400).json({message: "User already exists."});
         }
-        const user_id = await createUser(req.body);
+        let salt = await bcrypt.genSalt(10);
+        let hashedPassword = await bcrypt.hash(password,salt);
+        let userPayload = {
+            name,
+            email,
+            password:hashedPassword
+        }
+        
+        const user_id = await createUser(userPayload);
         res.status(201).json({message:"new user created"});
     }catch(err){
         throw err;
@@ -48,11 +57,9 @@ export const loginUser = async (req, res) => {
     const user = rows[0];
 
     if (!user) return res.status(404).json({ message: "User not found" });
-    let validPassword = false;
-    if(password==user.password){
-        validPassword= true;
-    }
-    if (!validPassword) return res.status(401).json({ message: "Invalid credentials" });
+    const isValidPassword = await bcrypt.compare(password, user.password);
+    
+    if (!isValidPassword) return res.status(401).json({ message: "Invalid credentials" });
      const payload = {
         email: user.email,
         user_id: user.user_id  // same level as email
